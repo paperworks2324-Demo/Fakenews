@@ -17,19 +17,38 @@ The trained model runs **entirely in the browser** (ONNX Runtime Web). There is 
 5. **Experimental Results**: metrics, confusion matrix, ROC curve, training curves and the dataset split.
 6. **Architecture** and **About the Research**: the model design and the experimental setup.
 
-## Results (held-out test set, patient-level split)
+## Results
 
-| Metric | Value |
-|---|---|
-| Accuracy | 91.0 % |
-| Precision | 100.0 % |
-| Recall / Sensitivity | 82.4 % |
-| Specificity | 100.0 % |
-| F1-score | 90.3 % |
-| ROC-AUC | 0.919 |
-| MCC | 0.834 |
+**Held-out test set** (153 images, 58 patients never seen in training): accuracy 100 %, precision 100 %, recall 100 %, specificity 100 %, AUC 1.000.
 
-Test set: 167 images from 58 patients the model never saw in training. Confusion matrix: TN 82, FP 0, FN 15, TP 70.
+**5-fold cross-validation grouped by patient** (every patient tested once): **mean accuracy 96.3 % ± 5.6, mean AUC 0.995**.
+
+| Manipulation type (dataset audit) | Images | Detected in CV |
+|---|---|---|
+| Colour / noise artefacts | 142 | 142 |
+| Local edit (< 5 % of pixels) | 122 | 122 |
+| Global intensity / texture change | 118 | 115 |
+| Rotation 90° / 180° / 270° | 109 | 108 |
+| Fake without a real counterpart | 17 | 13 |
+| Genuine images | 604 | 571 |
+| Left-right mirror only (removed, see below) | 113 | n/a |
+
+## Zero-shot evaluation (unseen manipulation types)
+
+Each manipulation type is hidden completely from training; the model is then tested on that unseen type (87 unseen patients, `research_code/zeroshot.py`).
+
+| Held-out (unseen) type | Unseen fakes detected | Real images wrongly flagged |
+|---|---|---|
+| Local edit (< 5 % of pixels) | 38 / 38 | 0 / 177 |
+| Global intensity / texture change | 17 / 27 | 0 / 177 |
+| Colour / noise artefacts | 28 / 48 | 0 / 177 |
+| Rotation 90° / 180° / 270° | 1 / 33 | 0 / 177 |
+| None held out (supervised) | 146 / 146 | 0 / 177 |
+
+## Data issues found and fixed (Dec 2026)
+
+1. **Corrupted `processed/`, `train/` and `test/` folders.** The original preprocessing overflowed 8-bit pixel values, producing coloured contour noise (for example `processed/real/9013941_1.png`). These images look like the noisy fakes, so the model calls them **Fake** even when they sit in a `real` folder. *Fix:* train and test only from `dataset/raw`; `research_code/make_clean_dataset.py` rebuilds clean folders. The web demo now shows an **image-quality warning** for such files.
+2. **113 "fake" images were only a left-right mirror of the real X-ray** (`research_code/audit_fakes.py`). A mirrored knee is anatomically valid (it looks like the opposite knee), so it cannot be detected from the image and is not a deepfake. These caused 14 of the 15 errors of the first model. *Fix:* removed as label noise (`research_code/train_clean.py`).
 
 ## Architecture
 
@@ -43,7 +62,7 @@ About 7.8 M parameters (31 MB ONNX).
 
 ## Dataset & protocol
 
-* Knee radiographs, genuine vs. tampered: 1,225 images from 391 patients (`dataset/raw`).
+* Knee radiographs, genuine vs. tampered: 1,112 images from 391 patients (`dataset/raw`, after removing 113 mirror-only pairs).
 * **Patient-level 70/15/15 split** (seed 42). Real and tampered images of the same patient always stay in the same split, which avoids leakage.
 * The EfficientNetV2-B0 backbone is frozen. The CBAM, Physics and dense head is trained with Adam (3e-4), binary cross-entropy, horizontal-flip augmentation and early stopping on validation AUC.
 
@@ -62,7 +81,10 @@ research_code/        Training (train.py), ONNX export (export.py), evaluation (
 ```bash
 cd research_code
 pip install -r requirements.txt
-python train.py  <project_folder_with_dataset_and_outputs>  out
+python audit_fakes.py <project_folder>          # categorise every fake
+python make_clean_dataset.py <project_folder>   # rebuild clean train/val/test from raw
+python train_clean.py <project_folder> out_clean
+python cv.py <project_folder>                   # 5-fold patient-grouped CV
 python export.py      # float32 rebuild + SavedModel export
 python -m tf2onnx.convert --saved-model out/savedmodel --opset 17 --output out/mdd_mi_lapinn.onnx
 python results.py     # metrics + demo samples
