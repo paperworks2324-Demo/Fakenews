@@ -1,0 +1,32 @@
+{
+  "colour/noise artefacts": {
+    "unseen_fakes": 48,
+    "detected": 28,
+    "real": 177,
+    "false_pos": 0
+  },
+  "global intensity/texture change": {
+    "unseen_fakes": 27,
+    "detected": 17,
+    "real": 177,
+    "false_pos": 0
+  },
+  "local edit (<5% pixels)": {
+    "unseen_fakes": 38,
+    "detected": 38,
+    "real": 177,
+    "false_pos": 0
+  },
+  "rotation 90/180/270": {
+    "unseen_fakes": 33,
+    "detected": 1,
+    "real": 177,
+    "false_pos": 0
+  },
+  "(none held out: supervised)": {
+    "unseen_fakes": 146,
+    "detected": 146,
+    "real": 177,
+    "false_pos": 0
+  }
+}
