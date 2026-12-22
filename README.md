@@ -33,6 +33,27 @@ The trained model runs **entirely in the browser** (ONNX Runtime Web). There is 
 | Genuine images | 604 | 571 |
 | Left-right mirror only (removed, see below) | 113 | n/a |
 
+## Robustness to preprocessing damage (Dec 2026 update)
+
+Genuine images taken from the project's `processed/`, `train/`, `val/` or `test/` folders were often classified as fake, because faulty preprocessing (8-bit overflow, colour shifts, augmentation) had damaged them. The deployed model now holds **one shared backbone and two heads**:
+
+* **Clean head**: trained on original images (`raw/`).
+* **Robust head**: trained on clean and damaged copies of every image, with true labels (`research_code/train_robust.py`).
+
+The page measures image quality (noise and colour) and routes clean images to the clean head and damaged images to the robust head (`research_code/export_dual.py`).
+
+Held-out test patients (never seen in training, in any folder):
+
+| Folder | Condition | Real recognised | Fake detected |
+|---|---|---|---|
+| raw/ | clean original | 82 / 82 | 68 / 68 |
+| processed/ | damaged | 81 / 82 | 44 / 68 |
+| train/ (old) | damaged + augmented | 75 / 76 | 44 / 62 |
+| val/ (old) | damaged + augmented | 15 / 15 | 8 / 11 |
+| test/ (old) | damaged + augmented | 22 / 22 | 20 / 23 |
+
+Damage can destroy forgery traces, so fake detection on damaged copies is lower; genuine images are recognised in 275 of 277 cases.
+
 ## Zero-shot evaluation (unseen manipulation types)
 
 Each manipulation type is hidden completely from training; the model is then tested on that unseen type (87 unseen patients, `research_code/zeroshot.py`).

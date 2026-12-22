@@ -142,7 +142,7 @@ footer{border-top:1px solid var(--line);padding:26px 0;color:var(--mute);font-si
 
 <main class="wrap">
 
-<div id="loader" style="margin-top:22px"><span class="dot"></span><span id="loadTxt">Loading the trained model (31 MB) into your browser…</span><div class="bar"><i id="loadBar"></i></div></div>
+<div id="loader" style="margin-top:22px"><span class="dot"></span><span id="loadTxt">Loading the trained model (38 MB) into your browser…</span><div class="bar"><i id="loadBar"></i></div></div>
 
 <!-- ============ 1. LIVE DETECTION ============ -->
 <section class="tab on" id="demo">
@@ -163,7 +163,7 @@ footer{border-top:1px solid var(--line);padding:26px 0;color:var(--mute);font-si
       <h3>Step 1: Choose an image</h3>
       <div class="drop" id="drop">
         <strong>Drop an image here or click to upload</strong>
-        <span class="muted">PNG / JPG; X-ray, CT or MRI slice</span>
+        <span class="muted">PNG / JPG knee X-ray (the model is trained on knee radiographs)</span>
         <input type="file" id="file" accept="image/*" hidden>
       </div>
       <p class="muted" style="margin-top:16px">Or try a sample from the <b>held-out test set</b> (patients the model never saw during training):</p>
@@ -222,6 +222,9 @@ footer{border-top:1px solid var(--line);padding:26px 0;color:var(--mute);font-si
     <div class="card"><h3>Dataset audit: how the fakes were made</h3><table><thead><tr><th>Manipulation type</th><th>Images</th><th>CV detected</th></tr></thead><tbody id="auditBody"></tbody></table>
       <p class="muted" style="margin-top:10px">113 "fakes" were only a <b>left-right mirror</b> of the real X-ray. A mirrored knee is anatomically valid (it looks like the opposite knee), so it cannot be identified from the image and is not a medical deepfake. These pairs were excluded as label noise.</p></div>
   </div>
+  <div class="card" style="margin-bottom:20px"><h3>Robustness to preprocessing damage (held-out test patients)</h3>
+    <p class="muted" style="margin-bottom:12px">Every image also exists as damaged copies in the project's processed and augmented folders. The deployed system routes clean images to the clean detector and damaged images to the robust detector.</p>
+    <table><thead><tr><th>Folder</th><th>Image condition</th><th>Real recognised</th><th>Fake detected</th></tr></thead><tbody id="robBody"></tbody></table></div>
   <div class="card"><h3>Dataset split (patient-level)</h3><table><thead><tr><th>Split</th><th>Patients</th><th>Images</th><th>Real</th><th>Fake</th></tr></thead><tbody id="splitBody"></tbody></table></div>
 </section>
 
@@ -240,7 +243,7 @@ footer{border-top:1px solid var(--line);padding:26px 0;color:var(--mute);font-si
   <div class="grid3" style="margin-top:22px">
     <div class="card"><h3>Why attention?</h3><p class="muted">Tampering is usually local, for example a pasted patch or a smoothed region. CBAM lets the network weight the channels and spatial positions that carry the forgery evidence, and the attention map on the Live Detection tab makes that decision visible.</p></div>
     <div class="card"><h3>Why physics-informed?</h3><p class="muted">Real radiographs follow consistent intensity physics (attenuation gives smooth, statistically regular textures). Constraining feature statistics helps the model separate natural from synthetic or edited intensity patterns.</p></div>
-    <div class="card"><h3>Why lightweight?</h3><p class="muted">About 7.8 million parameters (31 MB). That is small enough to run on an ordinary laptop or in a web browser, which suits hospital or tele-radiology screening without a GPU.</p></div>
+    <div class="card"><h3>Why lightweight?</h3><p class="muted">About 7.8 million parameters per detector; the deployed file holds one shared backbone and two heads (38 MB). That is small enough to run on an ordinary laptop or in a web browser, which suits hospital or tele-radiology screening without a GPU.</p></div>
   </div>
 </section>
 
@@ -318,6 +321,8 @@ fetch('data/results.json').then(r=>r.json()).then(j=>{
   $('cvNote').textContent='Every patient is tested exactly once, by a model that never saw that patient. A fold with AUC 1.000 but lower accuracy ranks every image correctly; only its 0.5 cut-off shifted.';
   const nice={'colour/noise artefacts':'Colour / noise artefacts','local edit (<5% pixels)':'Local edit (< 5 % of pixels)','global intensity/texture change':'Global intensity / texture change','rotation 90/180/270':'Rotation 90° / 180° / 270°','no-real-pair':'Fake without a real counterpart','real':'Genuine (real) images'};
   $('auditBody').innerHTML=Object.entries(cv.per_category).map(([k,v])=>`<tr><td>${nice[k]||k}</td><td>${v.n}</td><td>${v.correct} / ${v.n}</td></tr>`).join('')+`<tr><td>Left-right mirror only (removed)</td><td>${j.fake_categories['mirror LR']}</td><td>n/a</td></tr>`;
+  if(j.robust){const cond={raw:'Clean original',processed:'Damaged (overflow noise)',train:'Damaged + augmented',val:'Damaged + augmented',test:'Damaged + augmented'};
+    $('robBody').innerHTML=Object.entries(j.robust.by_folder).map(([k,v])=>`<tr><td><code>${k}/</code></td><td>${cond[k]||''}</td><td>${v.real[0]} / ${v.real[1]}</td><td>${v.fake[0]} / ${v.fake[1]}</td></tr>`).join('');}
   $('splitBody').innerHTML=['train','val','test'].map(k=>{const s=j.split[k];return `<tr><td><b>${{train:'Training',val:'Validation',test:'Test'}[k]}</b></td><td>${s.patients}</td><td>${s.images}</td><td>${s.real}</td><td>${s.fake}</td></tr>`}).join('');
 });
 
@@ -326,9 +331,9 @@ fetch('data/results.json').then(r=>r.json()).then(j=>{
   try{
     ort.env.wasm.numThreads=1;
     // model is stored as 9 parts (GitHub web-upload size limit); fetch and join them
-    const PARTS=9, total=30936314; const buf=new Uint8Array(total); let got=0;
+    const PARTS=11, total=38371161; const buf=new Uint8Array(total); let got=0;
     for(let k=0;k<PARTS;k++){
-      const res=await fetch('model/lapinn_part_'+String(k).padStart(2,'0')+'.bin'); if(!res.ok) throw new Error('model part '+k+' missing');
+      const res=await fetch('model/dual_part_'+String(k).padStart(2,'0')+'.bin'); if(!res.ok) throw new Error('model part '+k+' missing');
       const rd=res.body.getReader();
       while(true){const {done,value}=await rd.read(); if(done)break; buf.set(value,got); got+=value.length;
         $('loadBar').style.width=Math.min(100,got/total*100)+'%'; $('loadTxt').textContent=`Loading the trained model… ${(got/1e6).toFixed(1)} / ${(total/1e6).toFixed(0)} MB`;}
@@ -348,12 +353,14 @@ async function infer(im){
   g.drawImage(im,0,0,224,224); const d=g.getImageData(0,0,224,224).data;
   const x=new Float32Array(224*224*3); for(let i=0,j=0;i<d.length;i+=4){x[j++]=d[i];x[j++]=d[i+1];x[j++]=d[i+2];}
   const t0=performance.now();
-  const out=await session.run({image:new ort.Tensor('float32',x,[1,224,224,3])});
-  // image-quality check: genuine radiographs in the dataset are grayscale with smooth texture
+  // image-quality check: clean radiographs are grayscale with smooth texture; preprocessing damage adds noise/colour
   let hf=0,col=0; for(let y=0;y<224;y++)for(let x=0;x<224;x++){const i=(y*224+x)*4, gr=.299*d[i]+.587*d[i+1]+.114*d[i+2];
     col+=Math.abs(d[i]-d[i+1]); if(x>0){const k=i-4; hf+=Math.abs(gr-(.299*d[k]+.587*d[k+1]+.114*d[k+2]));}}
-  hf/=224*223; col/=224*224;
-  return {p:out.probability.data[0], att:Array.from(out.attention.data), ms:performance.now()-t0, canvas:c, noise:hf, colour:col, damaged:(hf>8||col>3)};
+  hf/=224*223; col/=224*224; const damaged=(hf>8||col>3);
+  // one model, two heads: clean images -> clean head; images with preprocessing artefacts -> robust head
+  const out=await session.run({image:new ort.Tensor('float32',x,[1,224,224,3])});
+  const p=damaged?out.prob_robust.data[0]:out.prob_clean.data[0], att=Array.from(damaged?out.att_robust.data:out.att_clean.data);
+  return {p, att, ms:performance.now()-t0, canvas:c, noise:hf, colour:col, damaged, head:damaged?'robust':'clean'};
 }
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 function jet(v){const r=Math.min(1,Math.max(0,1.5-Math.abs(4*v-3))),g=Math.min(1,Math.max(0,1.5-Math.abs(4*v-2))),b=Math.min(1,Math.max(0,1.5-Math.abs(4*v-1)));return[r*255,g*255,b*255];}
@@ -380,11 +387,11 @@ async function analyse(src,truth,name){
   $('vTitle').textContent=fake?'FAKE: tampered image detected':'REAL: genuine image';
   $('vSub').textContent=`Confidence ${pct(conf)}`;
   $('gNeedle').style.left=(r.p*100)+'%';
-  let kv=`<dt>Image</dt><dd>${name}</dd><dt>P(fake)</dt><dd>${r.p.toFixed(4)}</dd><dt>Inference time</dt><dd>${r.ms.toFixed(0)} ms (in browser, CPU)</dd>`;
+  let kv=`<dt>Image</dt><dd>${name}</dd><dt>Detector</dt><dd>${r.head==='robust'?'Robust (preprocessed image)':'Clean'}</dd><dt>P(fake)</dt><dd>${r.p.toFixed(4)}</dd><dt>Inference time</dt><dd>${r.ms.toFixed(0)} ms (in browser, CPU)</dd>`;
   if(truth){const ok=(truth==='Fake')===fake; kv+=`<dt>Ground truth</dt><dd>${truth} <span class="pill ${ok?'ok':'no'}">${ok?'Correct':'Missed'}</span></dd>`;}
   $('kv').innerHTML=kv;
   $('qWarn').style.display=r.damaged?'block':'none';
-  if(r.damaged) $('qWarn').innerHTML=`<b>⚠ Image-quality warning.</b> This file has ${r.colour>3?'colour':''}${r.colour>3&&r.noise>8?' and ':''}${r.noise>8?'high-frequency noise':''} artefacts (noise ${r.noise.toFixed(1)}, colour ${r.colour.toFixed(1)}). Genuine X-rays in the dataset never contain these: all have noise &lt; 5 and are pure grayscale. The model therefore treats the image as manipulated. If you believe this X-ray is genuine, upload the <b>original, unprocessed file</b> (from <code>dataset/raw</code>), not a copy from a processed or augmented folder.`;
+  if(r.damaged) $('qWarn').innerHTML=`<b>ⓘ Preprocessed image detected.</b> This file has ${r.colour>3?'colour':''}${r.colour>3&&r.noise>8?' and ':''}${r.noise>8?'high-frequency noise':''} artefacts (noise ${r.noise.toFixed(1)}, colour ${r.colour.toFixed(1)}), typical of faulty preprocessing or augmentation. It was analysed by the <b>robust detector</b>, trained on such damaged copies, so a genuine X-ray is still recognised as real. Damage can hide forgery traces, so for the most reliable result use the original, unprocessed image.`;
 }
 
 // ---------- upload (single) ----------
