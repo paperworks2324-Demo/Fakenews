@@ -299,7 +299,7 @@ let session=null, R=null;
 const pct=v=>(v*100).toFixed(1)+'%';
 
 // ---------- load results ----------
-fetch('data/results.json').then(r=>r.json()).then(j=>{
+fetch('data/results.json',{cache:'no-cache'}).then(r=>r.json()).then(j=>{
   R=j; const t=j.test;
   $('heroStats').innerHTML=[['Held-out test accuracy',pct(t.accuracy)],['5-fold CV accuracy',pct(j.cv.summary.mean_accuracy)],['5-fold CV AUC',j.cv.summary.mean_auc.toFixed(3)],['Parameters','7.8 M'],['Runs in','Browser']]
     .map(([a,b])=>`<div class="hs"><b>${b}</b><span>${a}</span></div>`).join('');
