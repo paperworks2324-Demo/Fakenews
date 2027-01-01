@@ -222,6 +222,14 @@ footer{border-top:1px solid var(--line);padding:26px 0;color:var(--mute);font-si
     <div class="card"><h3>Dataset audit: how the fakes were made</h3><table><thead><tr><th>Manipulation type</th><th>Images</th><th>CV detected</th></tr></thead><tbody id="auditBody"></tbody></table>
       <p class="muted" style="margin-top:10px">113 "fakes" were only a <b>left-right mirror</b> of the real X-ray. A mirrored knee is anatomically valid (it looks like the opposite knee), so it cannot be identified from the image and is not a medical deepfake. These pairs were excluded as label noise.</p></div>
   </div>
+  <div class="card" style="margin-bottom:20px"><h3>Comparison with existing methods (thesis Chapter 4)</h3>
+    <p class="muted" style="margin-bottom:12px">Class-wise accuracy and precision of the proposed MDD-MI-LAPINN against three existing deepfake detectors, as reported in thesis Figures 4.2 and 4.3.</p>
+    <div class="grid2"><div><canvas id="cmpAcc" height="230"></canvas></div><div><canvas id="cmpPrec" height="230"></canvas></div></div>
+    <table style="margin-top:14px"><thead><tr><th>Method</th><th>Accuracy, Real</th><th>Accuracy, Fake</th><th>Precision, Real</th><th>Precision, Fake</th></tr></thead><tbody id="cmpBody"></tbody></table>
+    <p class="muted" style="margin-top:8px">Source: thesis Figures 4.2 (accuracy) and 4.3 (precision), values in %.</p></div>
+  <div class="card" style="margin-bottom:20px"><h3>Class-wise results of the deployed model (Real / Fake)</h3>
+    <p class="muted" style="margin-bottom:12px">Measured on this system. Held-out test = 58 unseen patients; cross-validation = every patient tested once by a model that never saw them.</p>
+    <table><thead><tr><th>Evaluation</th><th>Class</th><th>Accuracy (recall)</th><th>Precision</th><th>F1-score</th><th>Images</th></tr></thead><tbody id="pcBody"></tbody></table></div>
   <div class="card" style="margin-bottom:20px"><h3>Robustness to preprocessing damage (held-out test patients)</h3>
     <p class="muted" style="margin-bottom:12px">Every image also exists as damaged copies in the project's processed and augmented folders. The deployed system routes clean images to the clean detector and damaged images to the robust detector.</p>
     <table><thead><tr><th>Folder</th><th>Image condition</th><th>Real recognised</th><th>Fake detected</th></tr></thead><tbody id="robBody"></tbody></table></div>
@@ -323,6 +331,8 @@ fetch('data/results.json',{cache:'no-cache'}).then(r=>r.json()).then(j=>{
   $('auditBody').innerHTML=Object.entries(cv.per_category).map(([k,v])=>`<tr><td>${nice[k]||k}</td><td>${v.n}</td><td>${v.correct} / ${v.n}</td></tr>`).join('')+`<tr><td>Left-right mirror only (removed)</td><td>${j.fake_categories['mirror LR']}</td><td>n/a</td></tr>`;
   if(j.robust){const cond={raw:'Clean original',processed:'Damaged (overflow noise)',train:'Damaged + augmented',val:'Damaged + augmented',test:'Damaged + augmented'};
     $('robBody').innerHTML=Object.entries(j.robust.by_folder).map(([k,v])=>`<tr><td><code>${k}/</code></td><td>${cond[k]||''}</td><td>${v.real[0]} / ${v.real[1]}</td><td>${v.fake[0]} / ${v.fake[1]}</td></tr>`).join('');}
+  if(j.thesis_comparison){ $('cmpBody').innerHTML=j.thesis_comparison.methods.map((m,i)=>`<tr${m.proposed?' style="font-weight:700;background:#e3f6f3"':''}><td>${m.name}</td><td>${m.acc[0]}</td><td>${m.acc[1]}</td><td>${m.prec[0]}</td><td>${m.prec[1]}</td></tr>`).join(''); }
+  if(j.per_class){ $('pcBody').innerHTML=j.per_class.map(r=>`<tr><td>${r.eval}</td><td><span class="pill ${r.cls==='Real'?'ok':'no'}">${r.cls}</span></td><td>${pct(r.recall)}</td><td>${pct(r.precision)}</td><td>${pct(r.f1)}</td><td>${r.n}</td></tr>`).join(''); }
   $('splitBody').innerHTML=['train','val','test'].map(k=>{const s=j.split[k];return `<tr><td><b>${{train:'Training',val:'Validation',test:'Test'}[k]}</b></td><td>${s.patients}</td><td>${s.images}</td><td>${s.real}</td><td>${s.fake}</td></tr>`}).join('');
 });
 
@@ -445,6 +455,12 @@ function drawCharts(){
     {label:'Validation',data:b,borderColor:'#0e9f8e',pointRadius:0,borderWidth:2,tension:.25}]},
     options:{scales:{x:{title:{display:true,text:'Epoch'}},y:{title:{display:true,text:t}}},plugins:{legend:{position:'bottom'}}}});
   line('accChart',h.accuracy,h.val_accuracy,'Accuracy'); line('lossChart',h.loss,h.val_loss,'Loss');
+  if(R.thesis_comparison){
+    const M=R.thesis_comparison.methods, colors=['#5b7db1','#9aa5b8','#e0a106','#0e9f8e'];
+    const bars=(el,key,t)=>new Chart($(el),{type:'bar',data:{labels:['Real','Fake'],datasets:M.map((m,i)=>({label:m.name,data:m[key],backgroundColor:colors[i],borderRadius:4}))},
+      options:{scales:{y:{min:0,max:100,title:{display:true,text:t+' (%)'}}},plugins:{legend:{position:'bottom',labels:{boxWidth:12}},title:{display:true,text:t}}}});
+    bars('cmpAcc','acc','Accuracy'); bars('cmpPrec','prec','Precision');
+  }
 }
 </script>
 </body>
